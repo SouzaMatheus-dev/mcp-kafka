@@ -209,6 +209,7 @@ public sealed class KafkaUiClient : IDisposable
         int limite,
         string? origem,
         string? cluster,
+        bool incluirCorpo = false,
         CancellationToken cancellationToken = default)
     {
         var blocked = RequireUrl() ?? KafkaRules.ValidateTopic(topico);
@@ -237,8 +238,118 @@ public sealed class KafkaUiClient : IDisposable
         var clusters = await LoadClustersAsync(cancellationToken).ConfigureAwait(false);
         var name = ResolveClusterName(cluster, clusters);
         var path = BuildMessagesPath(name, topico.Trim(), limite, seekType, seekDirection, filtro);
-        var capture = await ReadMessagesAsync(path, limite, filtro, cancellationToken).ConfigureAwait(false);
-        return MessageText.FormatBusca(name, topico.Trim(), filtro, origemNome, seekType, seekDirection, capture);
+        var exact = !string.IsNullOrWhiteSpace(processoId);
+        var capture = await ReadMessagesAsync(path, limite, filtro, exact, cancellationToken).ConfigureAwait(false);
+        return MessageText.FormatBusca(name, topico.Trim(), filtro, origemNome, seekType, seekDirection, capture, incluirCorpo);
+    }
+
+    public async Task<string> RastrearProcessoAsync(
+        string processoId,
+        string? topico,
+        string? buscaTopico,
+        string? cluster,
+        bool incluirCorpo,
+        CancellationToken cancellationToken = default)
+    {
+        var blocked = RequireUrl();
+        if (blocked is not null)
+        {
+            return blocked;
+        }
+
+        if (string.IsNullOrWhiteSpace(processoId))
+        {
+            return "Bloqueado: informe o processo_id.";
+        }
+
+        var invalid = KafkaRules.ValidateFilter(processoId.Trim(), "processo_id");
+        if (invalid is not null)
+        {
+            return invalid;
+        }
+
+        var clusters = await LoadClustersAsync(cancellationToken).ConfigureAwait(false);
+        var name = ResolveClusterName(cluster, clusters);
+        var topics = new List<string>();
+        if (!string.IsNullOrWhiteSpace(topico))
+        {
+            var topicError = KafkaRules.ValidateTopic(topico);
+            if (topicError is not null)
+            {
+                return topicError;
+            }
+
+            topics.Add(topico.Trim());
+        }
+        else
+        {
+            topics.AddRange(await ListTopicNamesAsync(name, buscaTopico, cancellationToken).ConfigureAwait(false));
+        }
+
+        if (topics.Count == 0)
+        {
+            return "Nenhum tópico para varrer. Informe topico ou busca_topico.";
+        }
+
+        var hits = new List<string>();
+        foreach (var topic in topics.Take(8))
+        {
+            var recent = await BuscarMensagensAsync(topic, processoId, null, 5, "recentes", name, incluirCorpo, cancellationToken)
+                .ConfigureAwait(false);
+            if (recent.Contains("encontradas=0", StringComparison.Ordinal))
+            {
+                recent = await BuscarMensagensAsync(topic, processoId, null, 5, "inicio", name, incluirCorpo, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+
+            if (!recent.Contains("encontradas=0", StringComparison.Ordinal))
+            {
+                hits.Add(recent);
+            }
+        }
+
+        var verdict = hits.Count > 0 ? "FOUND" : "NOT_FOUND";
+        return string.Join(
+            Environment.NewLine,
+            [
+                "tool=rastrear_processo",
+                "verdict=" + verdict,
+                "processo_id=" + processoId.Trim(),
+                "cluster=" + name,
+                "topicos_varridos=" + Math.Min(topics.Count, 8),
+                "topicos_com_hit=" + hits.Count,
+                "next=" + (hits.Count > 0 ? "abrir o bloco do tópico; incluir_corpo=true só se precisar do payload" : "amplie busca_topico ou confirme o nome no MCP SQL"),
+                "",
+                hits.Count == 0 ? "Nenhuma mensagem com esse ProcessoID nos tópicos varridos." : string.Join(Environment.NewLine + Environment.NewLine, hits),
+            ]);
+    }
+
+    private async Task<List<string>> ListTopicNamesAsync(string cluster, string? busca, CancellationToken cancellationToken)
+    {
+        var filtro = busca?.Trim() ?? "";
+        var path =
+            "api/clusters/" + Uri.EscapeDataString(cluster) +
+            "/topics?page=1&perPage=20&showInternal=false&orderBy=NAME&sortOrder=ASC";
+        if (filtro.Length > 0)
+        {
+            path += "&search=" + Uri.EscapeDataString(filtro);
+        }
+
+        var json = await GetJsonAsync(path, cancellationToken).ConfigureAwait(false);
+        var names = new List<string>();
+        if (json.TryGetProperty("topics", out var topics) && topics.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var topic in topics.EnumerateArray())
+            {
+                var topicName = JsonText.ReadString(topic, "name");
+                if (!string.IsNullOrWhiteSpace(topicName))
+                {
+                    names.Add(topicName);
+                }
+            }
+        }
+
+        return names;
     }
 
     internal static string BuildMessagesPath(
@@ -302,6 +413,7 @@ public sealed class KafkaUiClient : IDisposable
         string relative,
         int limit,
         string filtro,
+        bool exactProcessoId,
         CancellationToken cancellationToken)
     {
         using var response = await SendApiAsync(HttpMethod.Get, relative, eventStream: true, cancellationToken)
@@ -318,7 +430,7 @@ public sealed class KafkaUiClient : IDisposable
             !media.Contains("event-stream", StringComparison.OrdinalIgnoreCase))
         {
             var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-            return SseParser.CollectBody(body, limit, string.IsNullOrEmpty(filtro) ? null : filtro);
+            return SseParser.CollectBody(body, limit, string.IsNullOrEmpty(filtro) ? null : filtro, exactProcessoId);
         }
 
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
@@ -326,7 +438,8 @@ public sealed class KafkaUiClient : IDisposable
             stream,
             limit,
             string.IsNullOrEmpty(filtro) ? null : filtro,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken,
+            exactProcessoId).ConfigureAwait(false);
     }
 
     private async Task<JsonElement> GetJsonAsync(string relative, CancellationToken cancellationToken)

@@ -50,6 +50,19 @@ public class SseParserTests
     }
 
     [Fact]
+    public void ProcessoIdZeroNaoCasaComOutroIdQueContemZero()
+    {
+        const string sse =
+            "data: {\"type\":\"MESSAGE\",\"message\":{\"partition\":0,\"offset\":1,\"timestamp\":\"t\",\"content\":\"{\\\"ProcessoID\\\":\\\"10\\\"}\"}}\n\n" +
+            "data: {\"type\":\"MESSAGE\",\"message\":{\"partition\":0,\"offset\":2,\"timestamp\":\"t\",\"content\":\"{\\\"ProcessoID\\\":\\\"0\\\"}\"}}\n\n";
+
+        var capture = SseParser.CollectBody(sse, limit: 10, mustContain: "0", exactProcessoId: true);
+
+        Assert.Equal(1, capture.IgnoredByLocalFilter);
+        Assert.Equal(2, Assert.Single(capture.Messages).Offset);
+    }
+
+    [Fact]
     public async Task StreamParaNoLimite()
     {
         const string sse =

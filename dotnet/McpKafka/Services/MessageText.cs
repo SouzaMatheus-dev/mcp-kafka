@@ -75,7 +75,8 @@ internal static class MessageText
         string origem,
         string seekType,
         string seekDirection,
-        MessageCapture capture)
+        MessageCapture capture,
+        bool incluirCorpo = false)
     {
         var sb = new StringBuilder();
         sb.AppendLine("modo=somente_leitura");
@@ -97,6 +98,13 @@ internal static class MessageText
         }
 
         sb.AppendLine("encontradas=" + capture.Messages.Count);
+        sb.AppendLine("incluir_corpo=" + (incluirCorpo ? "true" : "false"));
+        sb.AppendLine("filtro_janela=STRING_CONTAINS no Kafka UI; ProcessoID usa igualdade exata no MCP");
+        if (capture.IgnoredByLocalFilter > 0)
+        {
+            sb.AppendLine("ignoradas_pelo_filtro_local=" + capture.IgnoredByLocalFilter);
+        }
+
         if (capture.Done)
         {
             sb.AppendLine("stream=DONE");
@@ -113,7 +121,7 @@ internal static class MessageText
                 " timestamp=" + message.Timestamp);
             if (!string.IsNullOrEmpty(message.Key))
             {
-                sb.AppendLine("key=" + message.Key);
+                sb.AppendLine("key=" + SensitiveDataRedactor.Redact(message.Key));
             }
 
             if (!string.IsNullOrEmpty(message.ValueSerde))
@@ -123,11 +131,20 @@ internal static class MessageText
 
             if (!string.IsNullOrEmpty(message.Headers))
             {
-                sb.AppendLine("headers=" + message.Headers);
+                sb.AppendLine("headers=" + SensitiveDataRedactor.Redact(message.Headers));
             }
 
-            sb.AppendLine("conteudo:");
-            sb.AppendLine(Pretty(message.Content));
+            sb.AppendLine("tamanho_conteudo=" + (message.Content?.Length ?? 0));
+            if (incluirCorpo)
+            {
+                sb.AppendLine("conteudo:");
+                sb.AppendLine(Pretty(SensitiveDataRedactor.Redact(message.Content)));
+            }
+            else
+            {
+                sb.AppendLine("conteudo=(omitido; passe incluir_corpo=true para ver o corpo mascarado)");
+            }
+
             index++;
         }
 

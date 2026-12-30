@@ -21,6 +21,9 @@ public class KafkaUiClientTests
         Assert.Contains("partition=2", texto, StringComparison.Ordinal);
         Assert.Contains("seekType=LATEST", texto, StringComparison.Ordinal);
         Assert.Contains("seekDirection=BACKWARD", texto, StringComparison.Ordinal);
+        Assert.Contains("incluir_corpo=false", texto, StringComparison.Ordinal);
+        Assert.Contains("conteudo=(omitido", texto, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"etapa\"", texto, StringComparison.Ordinal);
         Assert.Equal("formulario POST /auth", client.AuthMode);
         Assert.Contains("username=admin", handler.LoginBody, StringComparison.Ordinal);
         Assert.DoesNotContain("segredo-teste", texto, StringComparison.Ordinal);
@@ -30,6 +33,20 @@ public class KafkaUiClientTests
         Assert.Contains("filterQueryType=STRING_CONTAINS", messages.Path, StringComparison.Ordinal);
         Assert.Contains("SESSION=abc", messages.Cookie, StringComparison.Ordinal);
         Assert.Null(messages.Authorization);
+    }
+
+    [Fact]
+    public async Task RastrearProcessoVarreTopicoEDevolveVeredito()
+    {
+        var handler = new RecordingHandler();
+        using var client = Client(handler);
+
+        var texto = await client.RastrearProcessoAsync("PROC-42", Topico, null, null, false);
+
+        Assert.Contains("tool=rastrear_processo", texto, StringComparison.Ordinal);
+        Assert.Contains("verdict=FOUND", texto, StringComparison.Ordinal);
+        Assert.Contains("PROC-42", texto, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"etapa\"", texto, StringComparison.Ordinal);
     }
 
     [Fact]
