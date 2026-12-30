@@ -121,15 +121,21 @@ Se o portal tiver mais de um cluster e nenhum marcado como padrão, defina
 | `listar_clusters` | — | nome, status, brokers, quantidade de tópicos |
 | `listar_topicos` | `busca`, `cluster`, `incluirInternos` | página 1 de tópicos |
 | `obter_topico` | `topico`, `cluster` | partições, réplicas, cleanup |
-| `buscar_mensagens` | `topico`, `processo_id`, `texto`, `limite`, `origem`, `cluster` | mensagens da janela |
+| `rastrear_processo` | `processo_id`, `topico`, `busca_topico`, `cluster`, `incluir_corpo` | veredito e hits do ProcessoID; varre recentes e, se vazio, o início |
+| `buscar_mensagens` | `topico`, `processo_id`, `texto`, `limite`, `origem`, `cluster`, `incluir_corpo` | metadados da janela; corpo só com `incluir_corpo=true`, já mascarado |
 
 `origem=recentes` (padrão) usa `seekType=LATEST` e `seekDirection=BACKWARD`.
 `origem=inicio` usa `BEGINNING` e `FORWARD`. O `limite` é o máximo de mensagens
 **devolvidas** (teto `KAFKA_MAX_MESSAGES`, padrão 100, máximo 200).
 
-O filtro é o mesmo da caixa de busca do menu Messages: `q` + `STRING_CONTAINS`.
-Ele vale para a janela lida, não é um índice do tópico inteiro. Se o ProcessoID
-não aparecer nas recentes, repita com `origem=inicio`.
+O filtro do Kafka UI continua `q` + `STRING_CONTAINS` na janela lida, não é um
+índice do tópico inteiro. Quando `processo_id` vem preenchido, o MCP exige
+igualdade exata em `ProcessoId`, `ProcessoID`, `processo_id` ou na chave/header.
+`processo_id=0` não casa com `10`.
+
+Por padrão a tool devolve só metadados. `incluir_corpo=true` inclui o corpo
+depois de mascarar e-mail, CPF, JWT, senha e token. Se o ProcessoID não
+aparecer nas recentes, repita com `origem=inicio`.
 
 ---
 
@@ -137,8 +143,8 @@ não aparecer nas recentes, repita com `origem=inicio`.
 
 1. MCP SQL: nome do tópico na parametrização da fase
 2. `listar_topicos` com um pedaço do nome, se quiser confirmar que ele existe
-3. `buscar_mensagens` com o tópico e o ProcessoID
-4. Se `encontradas=0`, chame de novo com `origem=inicio` e um `limite` maior
+3. `rastrear_processo` com o ProcessoID e, se souber, o tópico
+4. Use `buscar_mensagens` só para aprofundar um tópico já encontrado
 
 Pedido típico ao agente:
 

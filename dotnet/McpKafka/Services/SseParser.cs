@@ -37,7 +37,7 @@ internal sealed class MessageCapture
 
 internal static class SseParser
 {
-    public static MessageCapture CollectBody(string body, int limit, string? mustContain)
+    public static MessageCapture CollectBody(string body, int limit, string? mustContain, bool exactProcessoId = false)
     {
         var capture = new MessageCapture();
         var trimmed = body.Trim();
@@ -50,7 +50,7 @@ internal static class SseParser
             trimmed.Contains("\n\n", StringComparison.Ordinal) ||
             trimmed.Contains("\ndata:", StringComparison.OrdinalIgnoreCase))
         {
-            CollectRawSse(trimmed, capture, limit, mustContain);
+            CollectRawSse(trimmed, capture, limit, mustContain, exactProcessoId);
             return capture;
         }
 
@@ -59,7 +59,7 @@ internal static class SseParser
             using var doc = JsonDocument.Parse(trimmed);
             foreach (var item in doc.RootElement.EnumerateArray())
             {
-                Apply(item, capture, limit, mustContain);
+                Apply(item, capture, limit, mustContain, exactProcessoId);
                 if (Stop(capture, limit))
                 {
                     break;
@@ -78,7 +78,7 @@ internal static class SseParser
             }
 
             using var doc = JsonDocument.Parse(candidate);
-            Apply(doc.RootElement, capture, limit, mustContain);
+            Apply(doc.RootElement, capture, limit, mustContain, exactProcessoId);
             if (Stop(capture, limit))
             {
                 break;
@@ -92,7 +92,8 @@ internal static class SseParser
         Stream stream,
         int limit,
         string? mustContain,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool exactProcessoId = false)
     {
         var capture = new MessageCapture();
         using var reader = new StreamReader(stream, Encoding.UTF8);
@@ -103,13 +104,13 @@ internal static class SseParser
             var line = await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false);
             if (line is null)
             {
-                FlushEvent(data, capture, limit, mustContain);
+                FlushEvent(data, capture, limit, mustContain, exactProcessoId);
                 break;
             }
 
             if (line.Length == 0)
             {
-                FlushEvent(data, capture, limit, mustContain);
+                FlushEvent(data, capture, limit, mustContain, exactProcessoId);
                 continue;
             }
 
@@ -132,7 +133,7 @@ internal static class SseParser
         return capture;
     }
 
-    private static void CollectRawSse(string raw, MessageCapture capture, int limit, string? mustContain)
+    private static void CollectRawSse(string raw, MessageCapture capture, int limit, string? mustContain, bool exactProcessoId)
     {
         var data = new StringBuilder();
         foreach (var line in raw.Split('\n'))
@@ -140,7 +141,7 @@ internal static class SseParser
             var current = line.TrimEnd('\r');
             if (current.Length == 0)
             {
-                FlushEvent(data, capture, limit, mustContain);
+                FlushEvent(data, capture, limit, mustContain, exactProcessoId);
                 if (Stop(capture, limit))
                 {
                     return;
@@ -160,10 +161,10 @@ internal static class SseParser
             }
         }
 
-        FlushEvent(data, capture, limit, mustContain);
+        FlushEvent(data, capture, limit, mustContain, exactProcessoId);
     }
 
-    private static void FlushEvent(StringBuilder data, MessageCapture capture, int limit, string? mustContain)
+    private static void FlushEvent(StringBuilder data, MessageCapture capture, int limit, string? mustContain, bool exactProcessoId)
     {
         if (data.Length == 0)
         {
@@ -175,7 +176,7 @@ internal static class SseParser
         try
         {
             using var doc = JsonDocument.Parse(payload);
-            Apply(doc.RootElement, capture, limit, mustContain);
+            Apply(doc.RootElement, capture, limit, mustContain, exactProcessoId);
         }
         catch (JsonException)
         {
@@ -183,7 +184,7 @@ internal static class SseParser
         }
     }
 
-    private static void Apply(JsonElement evt, MessageCapture capture, int limit, string? mustContain)
+    private static void Apply(JsonElement evt, MessageCapture capture, int limit, string? mustContain, bool exactProcessoId)
     {
         if (evt.ValueKind != JsonValueKind.Object)
         {
@@ -216,10 +217,16 @@ internal static class SseParser
             return;
         }
 
-        if (!string.IsNullOrEmpty(mustContain) && !message.Contains(mustContain))
+        if (!string.IsNullOrEmpty(mustContain))
         {
-            capture.IgnoredByLocalFilter++;
-            return;
+            var matched = exactProcessoId
+                ? ProcessoIdMatcher.Matches(message, mustContain)
+                : message.Contains(mustContain);
+            if (!matched)
+            {
+                capture.IgnoredByLocalFilter++;
+                return;
+            }
         }
 
         capture.Messages.Add(message);

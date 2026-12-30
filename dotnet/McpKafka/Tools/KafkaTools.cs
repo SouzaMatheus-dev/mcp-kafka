@@ -30,16 +30,27 @@ public sealed class KafkaTools(KafkaConfig config, KafkaUiClient client)
     public Task<string> ObterTopico(string topico, string cluster = "") =>
         Safe(() => client.ObterTopicoAsync(topico, cluster));
 
+    [McpServerTool(Name = "rastrear_processo")]
+    [Description("Uma chamada: localiza o ProcessoID nos tópicos recentes e, se vazio, desde o início. Sem tópico, varre até 8 tópicos da busca. Padrão: só metadados.")]
+    public Task<string> RastrearProcesso(
+        string processo_id,
+        string topico = "",
+        string busca_topico = "",
+        string cluster = "",
+        bool incluir_corpo = false) =>
+        Safe(() => client.RastrearProcessoAsync(processo_id, topico, busca_topico, cluster, incluir_corpo));
+
     [McpServerTool(Name = "buscar_mensagens")]
-    [Description("Lê mensagens de um tópico no Kafka UI e localiza pelo ProcessoID. Equivale a Topics → filtro do tópico → Messages. Padrão: janela recente (LATEST/BACKWARD) com STRING_CONTAINS. origem=inicio varre a partir do começo. Sem produce e sem delete.")]
+    [Description("Lê mensagens de um tópico no Kafka UI e localiza pelo ProcessoID. Padrão: só metadados (partition, offset, timestamp, chave e headers mascarados). incluir_corpo=true devolve o corpo mascarado. origem=inicio varre a partir do começo. Sem produce e sem delete.")]
     public Task<string> BuscarMensagens(
         string topico,
         string processo_id = "",
         string texto = "",
         int limite = 20,
         string origem = "recentes",
-        string cluster = "") =>
-        Safe(() => client.BuscarMensagensAsync(topico, processo_id, texto, limite, origem, cluster));
+        string cluster = "",
+        bool incluir_corpo = false) =>
+        Safe(() => client.BuscarMensagensAsync(topico, processo_id, texto, limite, origem, cluster, incluir_corpo));
 
     private async Task<string> Safe(Func<Task<string>> action)
     {

@@ -9,7 +9,7 @@
     <AssemblyName>McpKafka</AssemblyName>
 
     <PackageId>McpKafka</PackageId>
-    <Version>0.1.1</Version>
+    <Version>0.1.3</Version>
     <Authors>matneves</Authors>
     <Company>SouzaMatheus-dev</Company>
     <Description>Servidor MCP especialista em Kafka UI (somente leitura): tópicos e mensagens. Sem produce nem delete. Credenciais só no ambiente do cliente.</Description>
