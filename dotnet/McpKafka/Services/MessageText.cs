@@ -173,7 +173,7 @@ internal static class MessageText
             try
             {
                 using var doc = JsonDocument.Parse(text);
-                text = JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions { WriteIndented = true });
+                text = JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions { WriteIndented = false });
             }
             catch (JsonException)
             {

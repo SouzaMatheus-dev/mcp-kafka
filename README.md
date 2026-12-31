@@ -12,7 +12,8 @@ com o portal Kafka UI. O servidor lista clusters e tópicos e localiza mensagens
 pelo **ProcessoID**. Não produz, não apaga e não altera tópico.
 
 O pacote **não embute** URL, usuário nem senha. Cada ambiente é uma entrada MCP,
-com credencial só no `env` local.
+com credencial só no `env` local. Mensagens JSON saem compactas, sem indentação,
+para gastar menos tokens no histórico do agente.
 
 Repositório: https://github.com/SouzaMatheus-dev/mcp-kafka
 
